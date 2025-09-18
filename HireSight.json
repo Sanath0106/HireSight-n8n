@@ -1,0 +1,802 @@
+{
+  "name": "HireSight-Main",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyHour"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "from:(sda2placements@bmsit.in OR sda3placements@bmsit.in OR sdaplacements@bmsit.in)\n(subject:(test OR assessment OR \"pre placement talk\" OR \"pre-placement talk\" OR ppt OR hiring OR \"job opportunity\" OR opportunity OR opening OR \"job openings\" OR drive OR meet OR meeting OR \"virtual meeting\"))\n"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -144,
+        0
+      ],
+      "id": "94101b3b-8c17-470d-895f-69dab4d69237",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GDiz3M4xc0vK96XN",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        0,
+        176
+      ],
+      "id": "192aabd5-d89e-4948-875e-18e4ad03540e",
+      "name": "Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OptYgHmyBnA7BuYk",
+          "name": "HireSight"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input: LLM output in $json.text\nconst raw = $json.text.trim();\n\n// Remove ```json ... ``` wrappers if present\nconst cleaned = raw.replace(/```json|```/g, '').trim();\n\nlet parsed;\ntry {\n  parsed = JSON.parse(cleaned);\n\n  const normalizeData = (item) => {\n    // Ensure all fields exist\n    const fields = [\n      \"company\",\n      \"event\",\n      \"role\",\n      \"job_type\",\n      \"duration\",\n      \"stipend_or_package\",\n      \"eligibility\",\n      \"date\",\n      \"time\",\n      \"location\",\n      \"registration_link\",\n      \"notes\"\n    ];\n    for (const f of fields) {\n      if (!item[f]) item[f] = \"N/A\";\n    }\n\n    // Try to parse event_start\n    if (item.date && item.time) {\n      try {\n        let startTime = item.time.split(\"-\")[0].trim();\n\n        // Normalize cases like \"2:30pm\" → \"2:30 PM\"\n        startTime = startTime.replace(/([ap])m/i, (m) => m.toUpperCase().replace(\"AM\", \" AM\").replace(\"PM\", \" PM\"));\n\n        // Remove extra (IST) if present\n        startTime = startTime.replace(/\\(.*?\\)/g, \"\").trim();\n\n        // Build datetime string\n        const dateTime = new Date(`${item.date} ${startTime} GMT+0530`);\n        item.event_start = isNaN(dateTime.getTime()) ? null : dateTime.toISOString();\n      } catch (err) {\n        item.event_start = null;\n      }\n    } else {\n      item.event_start = null;\n    }\n\n    return item;\n  };\n\n  if (Array.isArray(parsed)) {\n    parsed = parsed.map(normalizeData);\n  } else {\n    parsed = normalizeData(parsed);\n  }\n\n} catch (e) {\n  parsed = { error: \"Failed to parse JSON\", raw: cleaned };\n}\n\nreturn parsed;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        368,
+        0
+      ],
+      "id": "bc635ca4-c338-4d7d-b56c-c7d65f719e6a",
+      "name": "Structured Data "
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an assistant that extracts structured information from placement-related emails.  \nCarefully read the provided email subject and body.  \nAlways return a single valid JSON object.  \nDo not add explanations, only JSON.  \nIf a field is missing, use \"N/A\".  \n\nThe JSON must follow this schema:\n\n{\n  \"company\": \"string\",\n  \"event\": \"Pre-placement Talk | Test | Interview | Internship | FTE | Job Opportunity | Other\",\n  \"role\": \"string\",\n  \"job_type\": \"Internship | Full-time | Internship + FTE | Other\",\n  \"duration\": \"e.g., 2 months, 6 months, N/A\",\n  \"stipend_or_package\": \"e.g., 30,000/month, 8 LPA, N/A\",\n  \"eligibility\": \"e.g., 2026 Batch, CS/IT only, N/A\",\n  \"date\": \"string as in email\",\n  \"time\": \"string as in email\",\n  \"location\": \"string\",\n  \"registration_link\": \"URL or N/A\",\n  \"notes\": \"any extra important info like meeting links, deadlines, instructions\"\n}\n\nEmail Subject: {{ $json.headers.subject }}\nEmail Content: {{ $json.text }}\n",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        64,
+        0
+      ],
+      "id": "66116d80-ecc8-426b-a3cb-4c6cc950fe2f",
+      "name": "Raw Data Extractor "
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1vEqj6xh0eq3LnGCtQAp0_MMGIec8HLQ2qNsJuAncrvY",
+          "mode": "list",
+          "cachedResultName": "HireSight_Company_Details",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEqj6xh0eq3LnGCtQAp0_MMGIec8HLQ2qNsJuAncrvY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEqj6xh0eq3LnGCtQAp0_MMGIec8HLQ2qNsJuAncrvY/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company": "={{ $json.company }}",
+            "Event": "={{ $json.event }}",
+            "Role": "={{ $json.role }}",
+            "Job Type": "={{ $json.job_type }}",
+            "Duration": "={{ $json.duration }}",
+            "Package": "={{ $json.stipend_or_package }}",
+            "Eligibility": "={{ $json.eligibility }}",
+            "Date": "={{ $json.date }}",
+            "Time": "={{ $json.time }}",
+            "Location": "={{ $json.location }}",
+            "Registration Link": "={{ $json.registration_link }}",
+            "Notes": "={{ $json.notes }}",
+            "Event starts": "={{ $json.event_start }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Event",
+              "displayName": "Event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Role",
+              "displayName": "Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Job Type",
+              "displayName": "Job Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Duration",
+              "displayName": "Duration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Package",
+              "displayName": "Package",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Eligibility",
+              "displayName": "Eligibility",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Time",
+              "displayName": "Time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Registration Link",
+              "displayName": "Registration Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Event starts",
+              "displayName": "Event starts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        0
+      ],
+      "id": "1a2ca905-62f5-4e42-9f2b-56aa80a72cb7",
+      "name": "Append row ",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "0IbabdPiQhPhLODD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an AI assistant that enriches placement/company data.  \n\nInput JSON:\n{\n  \"Company\": {{ $json.Company }}\n}\n\nTask:\n1. Using Tavily (or a connected company/job API), fetch live company info for the given company.\n2. Return only 3–4 lines of human-readable summary including:\n   - Company overview\n   - Company type: Service-based / Product-based\n   - Main products or services\n   - Rating (if available)\n3. Do not add any extra commentary, only return a concise text block.\n\nExample output:\n\"ACTFiberNet is a leading IT services company specializing in software solutions and consulting. \nType: Service-based\nMain Products: ERP solutions, Cloud Services, IT Consulting\nRating: 4.2/5\"\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        0
+      ],
+      "id": "811e913f-da18-4560-91c1-95395ec4df87",
+      "name": "Data enrichment"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1vEqj6xh0eq3LnGCtQAp0_MMGIec8HLQ2qNsJuAncrvY",
+          "mode": "list",
+          "cachedResultName": "HireSight_Company_Details",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEqj6xh0eq3LnGCtQAp0_MMGIec8HLQ2qNsJuAncrvY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEqj6xh0eq3LnGCtQAp0_MMGIec8HLQ2qNsJuAncrvY/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Summary": "={{ $json.output }}",
+            "Company": "={{ $('Append row ').item.json.Company }}",
+            "Event": "=",
+            "Role": "="
+          },
+          "matchingColumns": [
+            "Company"
+          ],
+          "schema": [
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Event",
+              "displayName": "Event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Role",
+              "displayName": "Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Job Type",
+              "displayName": "Job Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Duration",
+              "displayName": "Duration",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Package",
+              "displayName": "Package",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Eligibility",
+              "displayName": "Eligibility",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Time",
+              "displayName": "Time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Registration Link",
+              "displayName": "Registration Link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Event starts",
+              "displayName": "Event starts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1104,
+        0
+      ],
+      "id": "3cdfae8c-73dc-43ed-9c8a-f542f74e0b65",
+      "name": "Update row",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "0IbabdPiQhPhLODD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "query": "={{ $json.Company }}",
+        "options": {}
+      },
+      "type": "@tavily/n8n-nodes-tavily.tavilyTool",
+      "typeVersion": 1,
+      "position": [
+        992,
+        224
+      ],
+      "id": "88dc8f01-87d9-459d-b160-7bb25086d66f",
+      "name": "Tavily Research Agent",
+      "credentials": {
+        "tavilyApi": {
+          "id": "HBDV6gErwvBiR4rN",
+          "name": "Tavily account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        672,
+        224
+      ],
+      "id": "91968b41-b6df-4d8c-9056-8e0bfb3ee429",
+      "name": "Gemini Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OptYgHmyBnA7BuYk",
+          "name": "HireSight"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1vEqj6xh0eq3LnGCtQAp0_MMGIec8HLQ2qNsJuAncrvY",
+          "mode": "list",
+          "cachedResultName": "HireSight_Company_Details",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEqj6xh0eq3LnGCtQAp0_MMGIec8HLQ2qNsJuAncrvY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1vEqj6xh0eq3LnGCtQAp0_MMGIec8HLQ2qNsJuAncrvY/edit#gid=0"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        64,
+        528
+      ],
+      "id": "4b42ddfc-5216-4344-82fb-822b9e842165",
+      "name": "Trigger",
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "cPYHdjHzFBEZDwQp",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an assistant that generates short, professional summaries for placement events, and also prepares a Google Calendar event object. ### Event Data: - Company: {{ $json.Company }} - Event: {{ $json.Event }} - Role: {{ $json.Role }} - Job Type: {{ $json[\"Job Type\"] }} - Duration: {{ $json.Duration }} - Package: {{ $json.Package }} - Eligibility: {{ $json.Eligibility }} - Date: {{ $json.Date }} - Time: {{ $json.Time }} - Location: {{ $json.Location }} - Registration Link: {{ $json[\"Registration Link\"] }} - Notes: {{ $json.Notes }} - Summary: {{ $json.Summary }} - Event starts: {{ $json['Event starts'] }} ### Instructions: 1. Begin with the company name and add 1–2 lines about the company (its products, domain, or reputation). - If no info is available, say: *\"Company details are limited.\"* 2. Then describe the event in a clear, engaging way: mention the date, time, and location. 3. If a registration link or meeting link is available, include it at the end. 4. Keep the response concise — max 5 lines. 5. Use a friendly but professional tone. 6. In addition to the summary, output a **Google Calendar event object** with: - title: \"{{ $json.Company }} -{{ $json.Event }} \" (fallback: just Company if Event missing) - description: the event summary text - {{ $json.Summary }} start: use event_start - end: use event_end - location: use Location - this above is AI prompt to do given work : ### Event Summary BMS - ACT Company details are limited. Join us for an online event on Saturday, September 20, 2025, from 2:30 PM to 3:30 PM (IST). The session will be held via Google Meet: Join here. ### Google Calendar Event - Title: BMS - ACT - Description: Join us for an online event on Saturday, September 20, 2025, from 2:30 PM to 3:30 PM (IST)",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        304,
+        528
+      ],
+      "id": "0122368e-1a57-4e09-b6e6-ffe31809740c",
+      "name": "Event Processor"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "22a2714ba07423f26a8c14c2a71c16fd96b24e5bb68df8dbcdad414341f13039@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "HireSight"
+        },
+        "start": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Start', ``, 'string') }}",
+        "end": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('End', ``, 'string') }}",
+        "useDefaultReminders": false,
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        528,
+        768
+      ],
+      "id": "2828b9da-7f9c-49c4-9123-dd66a62c3bc6",
+      "name": "Calendar Event Creator",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "OImte74zbk9jdjwK",
+          "name": "Main"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "deepseek/deepseek-chat",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        192,
+        784
+      ],
+      "id": "848099a5-f2e3-454f-99c7-63866d870178",
+      "name": "Company Info Lookup",
+      "credentials": {
+        "openRouterApi": {
+          "id": "SfVvheJdAGquVky1",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "5060526596",
+        "text": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        528
+      ],
+      "id": "ba06f9a8-412d-44df-9397-9baccae0d587",
+      "name": "Send Notification",
+      "webhookId": "f1ea0407-567b-4d85-8fd1-0f41d946b034",
+      "credentials": {
+        "telegramApi": {
+          "id": "lDgV9FGDULKxfrC2",
+          "name": "HireSight"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Email Automation Suite",
+        "height": 496,
+        "width": 1808,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -512,
+        -48
+      ],
+      "typeVersion": 1,
+      "id": "8ef4040c-7057-44c9-905b-a0fa7823d2bd",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "## Event Automation Suite ",
+        "height": 448,
+        "width": 1120,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -224,
+        496
+      ],
+      "typeVersion": 1,
+      "id": "4d5ca1a8-0e1d-49bb-80fd-aeda9ccebe9e",
+      "name": "Sticky Note1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Raw Data Extractor ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Raw Data Extractor ",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Data ": {
+      "main": [
+        [
+          {
+            "node": "Append row ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Raw Data Extractor ": {
+      "main": [
+        [
+          {
+            "node": "Structured Data ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row ": {
+      "main": [
+        [
+          {
+            "node": "Data enrichment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data enrichment": {
+      "main": [
+        [
+          {
+            "node": "Update row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tavily Research Agent": {
+      "ai_tool": [
+        [
+          {
+            "node": "Data enrichment",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Data enrichment",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger": {
+      "main": [
+        [
+          {
+            "node": "Event Processor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event Processor": {
+      "main": [
+        [
+          {
+            "node": "Send Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar Event Creator": {
+      "ai_tool": [
+        [
+          {
+            "node": "Event Processor",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Company Info Lookup": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Event Processor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "280f94f8-e1e5-4f59-ade7-400223f27dfb",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f217c530163b9d68738d1752359bbb04e056f79df22679cc151f43b0a70cd347"
+  },
+  "id": "qcOoGRcjgvFgY7SB",
+  "tags": []
+}
